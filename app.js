@@ -1,7 +1,7 @@
 'use strict';
 const $=i=>document.getElementById(i),API='https://openapi.tidal.com/v2',REDIR=location.origin+location.pathname.replace(/index\.html$/,'');
 const msg=t=>$('msg').textContent=t,store=localStorage;
-let tracks=[],cur=null,loading=false;
+let tracks=[],cur=null,loading=false,fields='';
 const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const rnd=()=>b64(crypto.getRandomValues(new Uint8Array(48)));
 async function login(){const id=$('cid').value.trim();if(!id)return msg('Wklej Client ID.');store.setItem('tdl_cid',id);
@@ -23,7 +23,7 @@ const mmss=s=>s?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'–:––';
 const nextUrl=n=>!n?null:n.startsWith('http')?n:API+n.replace(/^\/v2/,'');
 async function details(ids,added){const p=new URLSearchParams({include:'artists'});ids.forEach(i=>p.append('filter[id]',i));
  const j=await api('/tracks?'+p),names=new Map((j.included||[]).filter(x=>x.type==='artists').map(x=>[x.id,x.attributes?.name]));
- const by=new Map((j.data||[]).map(t=>[t.id,t]));
+ const by=new Map((j.data||[]).map(t=>[t.id,t]));if(!fields&&j.data?.[0])fields=Object.keys(j.data[0].attributes||{}).join(', ');
  for(const id of ids){const t=by.get(id),a=t?.attributes||{};
   tracks.push({id,added:added.get(id)||'',title:t?a.title+(a.version?' ('+a.version+')':''):'(utwór niedostępny)',artist:(t?.relationships?.artists?.data||[]).map(x=>names.get(x.id)).filter(Boolean).join(', '),dur:secs(a.duration),bpm:a.bpm||null})}}
 async function load(){if(loading)return;loading=true;tracks=[];render();
@@ -32,15 +32,15 @@ async function load(){if(loading)return;loading=true;tracks=[];render();
   while(url){const j=await api(url);for(const d of j.data||[])if(d.type==='tracks'){pend.push(d.id);added.set(d.id,d.meta?.addedAt)}
    url=nextUrl(j.links?.next);
    while(pend.length>=20||(!url&&pend.length)){await details(pend.splice(0,20),added);msg('Pobrano: '+tracks.length+'…');render()}}
-  const n=tracks.filter(t=>t.bpm).length;msg('Ulubione utwory: '+tracks.length+'. BPM z katalogu TIDAL ma '+n+' z nich.')
+  const n=tracks.filter(t=>t.bpm).length;msg('Ulubione utwory: '+tracks.length+'. BPM z katalogu TIDAL ma '+n+' z nich.'+(n?'':' Pola przysłane przez TIDAL: '+fields+'.'))
  }catch(e){msg('Błąd – '+e.message)}loading=false;render()}
 function view(){const q=$('q').value.toLowerCase(),lo=+$('min').value||0,hi=+$('max').value||0,s=$('sort').value;
  const v=tracks.filter(t=>(t.title+' '+t.artist).toLowerCase().includes(q)&&(!lo||t.bpm>=lo)&&(!hi||(t.bpm&&t.bpm<=hi)));
  if(s!=='added')v.sort((a,b)=>s==='bpm'?(a.bpm||1e9)-(b.bpm||1e9):s==='dur'?a.dur-b.dur:a[s].localeCompare(b[s],'pl'));return v}
 function render(){const ul=$('list');ul.textContent='';for(const t of view()){const li=document.createElement('li');li.dataset.id=t.id;if(t.id===cur)li.className='on';
   const a=document.createElement('span');a.className='t';a.textContent=t.title;const s=document.createElement('small');s.textContent=t.artist;a.append(document.createElement('br'),s);
-  const m=document.createElement('span');m.className='m';m.textContent=mmss(t.dur);m.append(document.createElement('br'),t.bpm?Math.round(t.bpm)+' BPM':'– BPM');li.append(a,m);ul.append(li)}}
-$('list').onclick=e=>{const li=e.target.closest('li');if(!li)return;cur=li.dataset.id;const f=document.createElement('iframe');f.src='https://embed.tidal.com/tracks/'+encodeURIComponent(cur);f.allow='encrypted-media; autoplay; clipboard-write';f.title='Odtwarzacz TIDAL';$('player').replaceChildren(f);$('player').hidden=false;render()};
+  const m=document.createElement('span');m.className='m';m.textContent=mmss(t.dur);m.append(document.createElement('br'),t.bpm?Math.round(t.bpm)+' BPM':'– BPM');const o=document.createElement('a'),w='https://tidal.com/track/'+encodeURIComponent(t.id);o.textContent='TIDAL ↗';o.title='Otwórz cały utwór w TIDAL';o.style.cssText='align-self:center;border:1px solid #444;border-radius:8px;padding:6px 8px;text-decoration:none;white-space:nowrap';if(/Android/i.test(navigator.userAgent))o.href='intent://'+w.slice(8)+'#Intent;scheme=https;package=com.aspiro.tidal;S.browser_fallback_url='+encodeURIComponent(w)+';end';else{o.href=w;o.target='_blank';o.rel='noopener'}li.append(a,m,o);ul.append(li)}}
+$('list').onclick=e=>{const li=e.target.closest('li');if(!li||e.target.closest('a'))return;cur=li.dataset.id;const f=document.createElement('iframe');f.src='https://embed.tidal.com/tracks/'+encodeURIComponent(cur);f.allow='encrypted-media; autoplay; clipboard-write';f.title='Odtwarzacz TIDAL';$('player').replaceChildren(f);$('player').hidden=false;render()};
 for(const i of['q','min','max','sort'])$(i).oninput=render;
 $('login').onclick=login;$('reload').onclick=load;
 $('out').onclick=()=>{store.removeItem('tdl_tok');location.href=REDIR};
